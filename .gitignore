@@ -79,3 +79,4 @@ yarn-error.log
 
 # Android IDE/compiler output
 android/app/bin/
+android/app/keystore.properties
