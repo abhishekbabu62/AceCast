@@ -7,6 +7,7 @@ import {
   PermissionsAndroid,
   Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -38,7 +39,9 @@ function sceneFor(code, isDay) {
   if (code === 0) return isDay ? 'clear' : 'sunset';
   if ([1, 2, 3].includes(code)) return 'cloudy';
   if ([45, 48].includes(code)) return 'fog';
-  if ([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82].includes(code)) return 'rain';
+  if ([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82].includes(code)) {
+    return 'rain';
+  }
   if ([71, 73, 75, 77, 85, 86].includes(code)) return 'snow';
   if ([95, 96, 99].includes(code)) return 'storm';
   return 'cloudy';
@@ -59,44 +62,122 @@ function describe(code) {
 function iconFor(code) {
   if (code === 0) return '☀';
   if ([45, 48].includes(code)) return '≋';
-  if ([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82].includes(code)) return '☂';
+  if ([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82].includes(code)) {
+    return '☂';
+  }
   if ([71, 73, 75, 77, 85, 86].includes(code)) return '❄';
   if ([95, 96, 99].includes(code)) return 'ϟ';
   if ([1, 2].includes(code)) return '◐';
   return '☁';
 }
 
+function weatherMotionType(code) {
+  if (code === 0) return 'sun';
+  if ([45, 48].includes(code)) return 'fog';
+  if ([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82].includes(code)) {
+    return 'rain';
+  }
+  if ([71, 73, 75, 77, 85, 86].includes(code)) return 'snow';
+  if ([95, 96, 99].includes(code)) return 'storm';
+  if ([1, 2, 3].includes(code)) return 'cloud';
+  return 'cloud';
+}
+
 function AnimatedWeatherIcon({code}) {
   const motion = useRef(new Animated.Value(0)).current;
+  const type = weatherMotionType(code);
 
   useEffect(() => {
     const animation = Animated.loop(
       Animated.sequence([
         Animated.timing(motion, {
           toValue: 1,
-          duration: 1700,
+          duration: type === 'storm' ? 850 : 1900,
           easing: Easing.inOut(Easing.ease),
           useNativeDriver: true,
         }),
         Animated.timing(motion, {
           toValue: 0,
-          duration: 1700,
+          duration: type === 'storm' ? 850 : 1900,
           easing: Easing.inOut(Easing.ease),
           useNativeDriver: true,
         }),
       ]),
     );
+
     animation.start();
     return () => animation.stop();
-  }, [motion]);
+  }, [motion, type]);
 
-  const translateY = motion.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0, -7],
-  });
+  let transform = [];
+
+  if (type === 'sun') {
+    transform = [
+      {
+        rotate: motion.interpolate({
+          inputRange: [0, 1],
+          outputRange: ['-8deg', '8deg'],
+        }),
+      },
+      {
+        translateY: motion.interpolate({
+          inputRange: [0, 1],
+          outputRange: [2, -5],
+        }),
+      },
+    ];
+  } else if (type === 'cloud' || type === 'fog') {
+    transform = [
+      {
+        translateX: motion.interpolate({
+          inputRange: [0, 1],
+          outputRange: [-6, 6],
+        }),
+      },
+      {
+        translateY: motion.interpolate({
+          inputRange: [0, 1],
+          outputRange: [1, -3],
+        }),
+      },
+    ];
+  } else if (type === 'rain') {
+    transform = [
+      {
+        translateY: motion.interpolate({
+          inputRange: [0, 1],
+          outputRange: [-4, 5],
+        }),
+      },
+    ];
+  } else if (type === 'snow') {
+    transform = [
+      {
+        rotate: motion.interpolate({
+          inputRange: [0, 1],
+          outputRange: ['-10deg', '10deg'],
+        }),
+      },
+      {
+        translateY: motion.interpolate({
+          inputRange: [0, 1],
+          outputRange: [1, -3],
+        }),
+      },
+    ];
+  } else {
+    transform = [
+      {
+        scale: motion.interpolate({
+          inputRange: [0, 1],
+          outputRange: [0.92, 1.08],
+        }),
+      },
+    ];
+  }
 
   return (
-    <Animated.Text style={[styles.weatherArt, {transform: [{translateY}]}]}>
+    <Animated.Text style={[styles.weatherArt, {transform}]}>
       {iconFor(code)}
     </Animated.Text>
   );
@@ -145,12 +226,77 @@ function nameFromAddress(address = {}) {
       address.city ||
       address.town ||
       address.village ||
-      address.suburb ||
       address.municipality ||
+      address.suburb ||
+      address.city_district ||
+      address.neighbourhood ||
+      address.hamlet ||
       address.county ||
-      'Your location',
+      'Nearby location',
     country: [address.state, address.country].filter(Boolean).join(', '),
   };
+}
+
+function minutesFromTime(value) {
+  if (!value || typeof value !== 'string') return null;
+  const time = value.slice(11, 16);
+  const [hours, minutes] = time.split(':').map(Number);
+  if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return null;
+  return hours * 60 + minutes;
+}
+
+function SunArc({progress, isDay}) {
+  const motion = useRef(new Animated.Value(progress ?? 0.5)).current;
+  const [width, setWidth] = useState(0);
+
+  useEffect(() => {
+    Animated.timing(motion, {
+      toValue: progress ?? 0.5,
+      duration: 900,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false,
+    }).start();
+  }, [motion, progress]);
+
+  const x = motion.interpolate({
+    inputRange: [0, 1],
+    outputRange: [4, Math.max(4, width - 28)],
+  });
+
+  const y = motion.interpolate({
+    inputRange: [0, 0.5, 1],
+    outputRange: [64, 8, 64],
+  });
+
+  return (
+    <View
+      style={styles.sunArc}
+      onLayout={event => setWidth(event.nativeEvent.layout.width)}>
+      {Array.from({length: 17}, (_, index) => {
+        const point = index / 16;
+        const left = `${point * 100}%`;
+        const top = 64 - Math.sin(Math.PI * point) * 56;
+
+        return (
+          <View
+            key={`arc-${index}`}
+            style={[styles.arcPoint, {left, top}]}
+          />
+        );
+      })}
+
+      <Animated.Text
+        style={[
+          styles.sunMoon,
+          {
+            left: x,
+            top: y,
+          },
+        ]}>
+        {isDay ? '☀' : '☾'}
+      </Animated.Text>
+    </View>
+  );
 }
 
 export default function App() {
@@ -172,6 +318,7 @@ export default function App() {
       const response = await fetch(
         `https://api.open-meteo.com/v1/forecast?latitude=${target.latitude}&longitude=${target.longitude}&timezone=auto&forecast_days=7&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,surface_pressure,is_day&hourly=temperature_2m,precipitation_probability,weather_code,visibility,uv_index&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_probability_max`,
       );
+
       if (!response.ok) throw new Error('Weather request failed');
 
       setWeather(await response.json());
@@ -185,7 +332,7 @@ export default function App() {
         setAir(null);
       }
     } catch (_) {
-      setError('Could not load weather. Check your connection and tap refresh.');
+      setError('Could not load weather. Check your connection and try again.');
       setWeather(null);
     } finally {
       setLoading(false);
@@ -194,16 +341,20 @@ export default function App() {
 
   useEffect(() => {
     refresh(place);
+    // Refresh when the selected coordinates change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [place.latitude, place.longitude]);
 
   async function searchCities(term = query) {
     const name = term.trim();
+
     if (name.length < 2) {
       setCityResults([]);
       return;
     }
 
     setSearching(true);
+
     try {
       const response = await fetch(
         `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name)}&count=8&language=en&format=json`,
@@ -219,6 +370,7 @@ export default function App() {
 
   useEffect(() => {
     const term = query.trim();
+
     if (term.length < 2) {
       setCityResults([]);
       setSearching(false);
@@ -226,13 +378,16 @@ export default function App() {
     }
 
     let active = true;
+
     const timer = setTimeout(async () => {
       setSearching(true);
+
       try {
         const response = await fetch(
           `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(term)}&count=8&language=en&format=json`,
         );
         const result = await response.json();
+
         if (active) setCityResults(result.results || []);
       } catch (_) {
         if (active) setCityResults([]);
@@ -294,11 +449,16 @@ export default function App() {
                 },
               },
             );
+
             const result = await response.json();
-            setPlace({...nameFromAddress(result.address), latitude, longitude});
+            setPlace({
+              ...nameFromAddress(result.address),
+              latitude,
+              longitude,
+            });
           } catch (_) {
             setPlace({
-              name: 'Your location',
+              name: 'Nearby location',
               country: '',
               latitude,
               longitude,
@@ -324,7 +484,9 @@ export default function App() {
   const hourly = weather?.hourly;
   const daily = weather?.daily;
   const code = current?.weather_code;
-  const background = scenes[sceneFor(code, current?.is_day === 1)];
+  const sceneKey = sceneFor(code, current?.is_day === 1);
+  const background = scenes[sceneKey];
+  const lightScene = ['cloudy', 'fog', 'snow'].includes(sceneKey);
 
   const timeIndex = hourly?.time
     ? Math.max(0, hourly.time.findIndex(time => time >= current?.time))
@@ -332,41 +494,72 @@ export default function App() {
 
   const hours = hourly
     ? hourly.time.slice(timeIndex, timeIndex + 12).map((time, offset) => {
-        const i = timeIndex + offset;
+        const index = timeIndex + offset;
+
         return {
           time: offset === 0 ? 'Now' : time.slice(11, 16),
-          temp: Math.round(hourly.temperature_2m[i]),
-          code: hourly.weather_code[i],
-          rain: hourly.precipitation_probability?.[i],
+          temp: Math.round(hourly.temperature_2m[index]),
+          code: hourly.weather_code[index],
+          rain: hourly.precipitation_probability?.[index],
         };
       })
     : [];
 
   const days = daily
-    ? daily.time.map((date, i) => ({
+    ? daily.time.map((date, index) => ({
         date,
         day:
-          i === 0
+          index === 0
             ? 'Today'
             : new Date(`${date}T12:00:00`).toLocaleDateString(undefined, {
                 weekday: 'short',
               }),
-        code: daily.weather_code[i],
-        low: Math.round(daily.temperature_2m_min[i]),
-        high: Math.round(daily.temperature_2m_max[i]),
-        rain: daily.precipitation_probability_max?.[i],
+        code: daily.weather_code[index],
+        low: Math.round(daily.temperature_2m_min[index]),
+        high: Math.round(daily.temperature_2m_max[index]),
+        rain: daily.precipitation_probability_max?.[index],
       }))
     : [];
 
   const numberOrDash = value =>
     Number.isFinite(value) ? Math.round(value) : '—';
 
+  const sunriseMinutes = minutesFromTime(daily?.sunrise?.[0]);
+  const sunsetMinutes = minutesFromTime(daily?.sunset?.[0]);
+  const nowMinutes = minutesFromTime(current?.time);
+  let arcProgress = 0.5;
+
+  if (
+    sunriseMinutes !== null &&
+    sunsetMinutes !== null &&
+    nowMinutes !== null &&
+    sunsetMinutes > sunriseMinutes
+  ) {
+    if (current?.is_day === 1) {
+      arcProgress = Math.max(
+        0,
+        Math.min(1, (nowMinutes - sunriseMinutes) / (sunsetMinutes - sunriseMinutes)),
+      );
+    } else {
+      const nightLength = 1440 - sunsetMinutes + sunriseMinutes;
+      const elapsedNight =
+        nowMinutes >= sunsetMinutes
+          ? nowMinutes - sunsetMinutes
+          : nowMinutes + 1440 - sunsetMinutes;
+
+      arcProgress = 1 - Math.max(0, Math.min(1, elapsedNight / nightLength));
+    }
+  }
+
   return (
     <SafeAreaView style={styles.safe}>
       <StatusBar barStyle="light-content" backgroundColor="#03070c" />
 
-      <ImageBackground source={background} style={styles.background} resizeMode="cover">
-        <View style={styles.shade} />
+      <ImageBackground
+        source={background}
+        style={styles.background}
+        resizeMode="cover">
+        <View style={[styles.shade, lightScene && styles.lightShade]} />
 
         {loading && !weather ? (
           <View style={styles.loading}>
@@ -374,13 +567,38 @@ export default function App() {
             <Text style={styles.loadingText}>Finding the shape of today…</Text>
           </View>
         ) : (
-          <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
-            <Text style={styles.eyebrow}>ACECAST  ·  SEE BEYOND THE WEATHER</Text>
+          <ScrollView
+            contentContainerStyle={styles.page}
+            keyboardShouldPersistTaps="handled"
+            refreshControl={
+              <RefreshControl
+                refreshing={loading}
+                onRefresh={() => refresh(place)}
+                tintColor="#20D5E8"
+                colors={['#20D5E8']}
+                progressBackgroundColor="#17232d"
+              />
+            }>
+            <Text
+              style={[
+                styles.eyebrow,
+                lightScene && styles.darkLocationText,
+              ]}>
+              ACECAST  ·  SEE BEYOND THE WEATHER
+            </Text>
 
             <View style={styles.header}>
               <View style={styles.placeBlock}>
-                <Text style={styles.city}>{place.name}</Text>
-                <Text style={styles.country}>{place.country}</Text>
+                <Text style={[styles.city, lightScene && styles.darkLocationText]}>
+                  {place.name}
+                </Text>
+                <Text
+                  style={[
+                    styles.country,
+                    lightScene && styles.darkLocationText,
+                  ]}>
+                  {place.country}
+                </Text>
               </View>
 
               <View style={styles.headerButtons}>
@@ -417,6 +635,7 @@ export default function App() {
                 autoCorrect={false}
                 onSubmitEditing={() => searchCities(query)}
               />
+
               <Pressable
                 accessibilityLabel="Search cities"
                 onPress={() => searchCities(query)}
@@ -447,7 +666,9 @@ export default function App() {
                     </Pressable>
                   ))
                 ) : (
-                  <Text style={styles.suggestionHint}>No matching places found</Text>
+                  <Text style={styles.suggestionHint}>
+                    No matching places found
+                  </Text>
                 )}
               </View>
             ) : null}
@@ -456,17 +677,21 @@ export default function App() {
 
             <View style={styles.hero}>
               <Text style={styles.condition}>{describe(code)}</Text>
+
               <View style={styles.heroRow}>
                 <View>
                   <Text style={styles.temperature}>
                     {current ? Math.round(current.temperature_2m) : '—'}°
                   </Text>
                   <Text style={styles.feels}>
-                    Feels like {current ? Math.round(current.apparent_temperature) : '—'}°
+                    Feels like{' '}
+                    {current ? Math.round(current.apparent_temperature) : '—'}°
                   </Text>
                 </View>
+
                 <AnimatedWeatherIcon code={code} />
               </View>
+
               <View style={styles.heroStats}>
                 <Text style={styles.heroStat}>
                   ↓ {days[0]?.low ?? '—'}°  ·  ↑ {days[0]?.high ?? '—'}°
@@ -479,12 +704,16 @@ export default function App() {
 
             <View style={styles.card}>
               <Text style={styles.cardTitle}>Hourly forecast</Text>
+
               <ScrollView horizontal showsHorizontalScrollIndicator={false}>
                 <View style={styles.hourRow}>
                   {hours.map((item, index) => (
                     <View
                       key={`${item.time}-${index}`}
-                      style={[styles.hour, index === 0 && styles.hourNow]}>
+                      style={[
+                        styles.hour,
+                        index === 0 && styles.hourNow,
+                      ]}>
                       <Text style={styles.hourLabel}>{item.time}</Text>
                       <Text style={styles.hourIcon}>{iconFor(item.code)}</Text>
                       <Text style={styles.hourTemp}>{item.temp}°</Text>
@@ -499,6 +728,7 @@ export default function App() {
 
             <View style={styles.card}>
               <Text style={styles.cardTitle}>The week ahead</Text>
+
               {(expanded ? days : days.slice(0, 3)).map(day => (
                 <View style={styles.dayRow} key={day.date}>
                   <Text style={styles.dayName}>{day.day}</Text>
@@ -513,6 +743,7 @@ export default function App() {
                   <Text style={styles.dayHigh}>{day.high}°</Text>
                 </View>
               ))}
+
               <Pressable onPress={() => setExpanded(!expanded)}>
                 <Text style={styles.more}>
                   {expanded ? 'Show less  ⌃' : 'Show all  ⌄'}
@@ -521,25 +752,66 @@ export default function App() {
             </View>
 
             <Text style={styles.sectionTitle}>A little more about today</Text>
+
             <View style={styles.grid}>
-              {metric('UV INDEX', numberOrDash(hourly?.uv_index?.[timeIndex]), '', '☼')}
-              {metric('AIR QUALITY', numberOrDash(air?.current?.us_aqi), 'AQI', '⠿')}
-              {metric('WIND', numberOrDash(current?.wind_speed_10m), 'km/h', '〰')}
-              {metric('HUMIDITY', numberOrDash(current?.relative_humidity_2m), '%', '◌')}
-              {metric('VISIBILITY', numberOrDash(hourly?.visibility?.[timeIndex] / 1000), 'km', '◎')}
-              {metric('PRESSURE', numberOrDash(current?.surface_pressure), 'hPa', '◉')}
+              <Metric
+                title="UV INDEX"
+                value={numberOrDash(hourly?.uv_index?.[timeIndex])}
+                unit=""
+                art="☼"
+              />
+              <Metric
+                title="AIR QUALITY"
+                value={numberOrDash(air?.current?.us_aqi)}
+                unit="AQI"
+                art="⠿"
+              />
+              <Metric
+                title="WIND"
+                value={numberOrDash(current?.wind_speed_10m)}
+                unit="km/h"
+                art="〰"
+              />
+              <Metric
+                title="HUMIDITY"
+                value={numberOrDash(current?.relative_humidity_2m)}
+                unit="%"
+                art="◌"
+              />
+              <Metric
+                title="VISIBILITY"
+                value={numberOrDash(
+                  hourly?.visibility?.[timeIndex] == null
+                    ? null
+                    : hourly.visibility[timeIndex] / 1000,
+                )}
+                unit="km"
+                art="◎"
+              />
+              <Metric
+                title="PRESSURE"
+                value={numberOrDash(current?.surface_pressure)}
+                unit="hPa"
+                art="◉"
+              />
             </View>
 
             <View style={styles.card}>
               <Text style={styles.cardTitle}>Sunrise &amp; sunset</Text>
-              <Text style={styles.sunTimes}>
-                {daily?.sunrise?.[0]?.slice(11, 16) ?? '—:—'}
-                {'                         '}
-                {daily?.sunset?.[0]?.slice(11, 16) ?? '—:—'}
-              </Text>
-              <View style={styles.sunPath}>
-                <View style={styles.sunDot} />
+
+              <View style={styles.sunTimeRow}>
+                <Text style={styles.sunTimes}>
+                  Sunrise  {daily?.sunrise?.[0]?.slice(11, 16) ?? '—:—'}
+                </Text>
+                <Text style={styles.sunTimes}>
+                  Sunset  {daily?.sunset?.[0]?.slice(11, 16) ?? '—:—'}
+                </Text>
               </View>
+
+              <SunArc
+                progress={arcProgress}
+                isDay={current?.is_day === 1}
+              />
             </View>
 
             <Text style={styles.credit}>WEATHER DATA · OPEN-METEO</Text>
@@ -558,10 +830,13 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     backgroundColor: 'rgba(0,5,12,.40)',
   },
+  lightShade: {backgroundColor: 'rgba(255,255,255,.12)'},
   page: {padding: 16, paddingBottom: 32},
   loading: {flex: 1, justifyContent: 'center', alignItems: 'center'},
   loadingText: {color: '#fff', marginTop: 14, fontFamily: 'serif'},
   eyebrow: {color: '#c0d1de', fontSize: 9, letterSpacing: 1.4},
+  darkLocationText: {color: '#10202b'},
+
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -595,6 +870,7 @@ const styles = StyleSheet.create({
     color: '#20D5E8',
     fontSize: 25,
   },
+
   searchRow: {flexDirection: 'row', height: 54, marginBottom: 9},
   searchInput: {
     flex: 1,
@@ -642,6 +918,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     marginBottom: 12,
   },
+
   hero: {
     backgroundColor: 'rgba(5,14,25,.42)',
     padding: 20,
@@ -683,6 +960,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   heroStat: {color: '#fff', fontSize: 13},
+
   card: {
     backgroundColor: 'rgba(27,29,32,.58)',
     borderWidth: 1,
@@ -725,6 +1003,7 @@ const styles = StyleSheet.create({
   },
   hourTemp: {color: '#fff', fontSize: 16},
   rainChance: {color: '#83d7e6', fontSize: 10, marginTop: 6},
+
   dayRow: {
     height: 51,
     flexDirection: 'row',
@@ -743,9 +1022,15 @@ const styles = StyleSheet.create({
   dayRain: {color: '#8ad8e4', flex: 1, fontSize: 10},
   dayLow: {color: '#ccc', width: 30, textAlign: 'right', fontSize: 12},
   dayHigh: {color: '#fff', width: 30, textAlign: 'right', fontSize: 12},
-  range: {height: 3, flex: 1, backgroundColor: 'rgba(255,255,255,.25)', marginHorizontal: 6},
+  range: {
+    height: 3,
+    flex: 1,
+    backgroundColor: 'rgba(255,255,255,.25)',
+    marginHorizontal: 6,
+  },
   rangeFill: {width: '70%', height: 3, backgroundColor: '#e7f5fa'},
   more: {color: '#ddd', paddingTop: 14, fontSize: 14},
+
   sectionTitle: {
     color: '#fff',
     fontFamily: 'serif',
@@ -774,23 +1059,40 @@ const styles = StyleSheet.create({
     color: 'rgba(255,255,255,.72)',
     fontSize: 52,
   },
-  sunTimes: {color: '#fff', fontSize: 15},
-  sunPath: {
-    height: 55,
-    borderTopWidth: 2,
-    borderColor: 'rgba(255,255,255,.75)',
-    borderRadius: 70,
-    marginTop: 28,
+
+  sunTimeRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
   },
-  sunDot: {
+  sunTimes: {color: '#fff', fontSize: 13},
+  sunArc: {
+    height: 82,
+    marginTop: 14,
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  arcPoint: {
     position: 'absolute',
-    right: 20,
-    top: -7,
-    width: 13,
-    height: 13,
-    borderRadius: 7,
-    backgroundColor: '#e33',
+    width: 3,
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: 'rgba(255,255,255,.68)',
+    marginLeft: -1,
+    marginTop: -1,
   },
+  sunMoon: {
+    position: 'absolute',
+    color: '#ffd45c',
+    fontSize: 24,
+    width: 28,
+    height: 30,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
+    textShadowColor: 'rgba(255,208,73,.7)',
+    textShadowRadius: 8,
+  },
+
   credit: {
     color: '#eee',
     textAlign: 'center',
