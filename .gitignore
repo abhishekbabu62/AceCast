@@ -76,3 +76,6 @@ yarn-error.log
 
 # Ruby Bundler local settings
 .bundle/
+
+# Android IDE/compiler output
+android/app/bin/
