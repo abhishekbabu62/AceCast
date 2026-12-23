@@ -249,20 +249,31 @@ function LocationIcon() {
 }
 
 function nameFromAddress(address = {}) {
+  const locality =
+    address.city ||
+    address.town ||
+    address.village ||
+    address.municipality ||
+    address.hamlet ||
+    address.suburb;
+
   return {
-    name:
-      address.city ||
-      address.town ||
-      address.village ||
-      address.municipality ||
-      address.suburb ||
-      address.city_district ||
-      address.neighbourhood ||
-      address.hamlet ||
-      address.county ||
-      'Nearby location',
+    name: locality || address.county || 'Your current location',
     country: [address.state, address.country].filter(Boolean).join(', '),
   };
+}
+
+function cleanCityResults(results = []) {
+  const seen = new Set();
+  return results
+    .filter(city => city?.name && Number.isFinite(city.latitude) && Number.isFinite(city.longitude))
+    .sort((a, b) => (b.population || 0) - (a.population || 0))
+    .filter(city => {
+      const key = `${city.name}|${city.admin1 || ''}|${city.country || ''}`.toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
 }
 
 function minutesFromTime(value) {
@@ -276,6 +287,7 @@ function minutesFromTime(value) {
 function SunArc({progress, isDay}) {
   const motion = useRef(new Animated.Value(progress ?? 0.5)).current;
   const [width, setWidth] = useState(0);
+  const selectedDot = Math.round(Math.max(0, Math.min(1, progress ?? 0.5)) * 16);
   const arcPoints = Array.from({length: 17}, (_, index) => {
     const position = index / 16;
     return {
@@ -295,12 +307,14 @@ function SunArc({progress, isDay}) {
 
   const x = motion.interpolate({
     inputRange: arcPoints.map(point => point.position),
-    outputRange: arcPoints.map(point => point.position * width - 14),
+    outputRange: arcPoints.map(
+      point => point.position * Math.max(0, width - 40),
+    ),
   });
 
   const y = motion.interpolate({
     inputRange: arcPoints.map(point => point.position),
-    outputRange: arcPoints.map(point => point.top - 14),
+    outputRange: arcPoints.map(point => point.top - 20),
   });
 
   return (
@@ -308,12 +322,20 @@ function SunArc({progress, isDay}) {
       style={styles.sunArc}
       onLayout={event => setWidth(event.nativeEvent.layout.width)}>
       {arcPoints.map((point, index) => {
+        if (index === selectedDot) return null;
         return (
           <View
             key={`arc-${index}`}
             style={[
               styles.arcPoint,
-              {left: `${point.position * 100}%`, top: point.top},
+              {
+                left: `${
+                  width > 0
+                    ? (20 + point.position * Math.max(0, width - 40)) / width * 100
+                    : 50
+                }%`,
+                top: point.top,
+              },
             ]}
           />
         );
@@ -400,7 +422,7 @@ export default function App() {
         `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name)}&count=8&language=en&format=json`,
       );
       const result = await response.json();
-      setCityResults(result.results || []);
+      setCityResults(cleanCityResults(result.results));
     } catch (_) {
       setCityResults([]);
     } finally {
@@ -428,7 +450,7 @@ export default function App() {
         );
         const result = await response.json();
 
-        if (active) setCityResults(result.results || []);
+        if (active) setCityResults(cleanCityResults(result.results));
       } catch (_) {
         if (active) setCityResults([]);
       } finally {
@@ -606,15 +628,22 @@ export default function App() {
   }
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <StatusBar barStyle="light-content" backgroundColor="#03070c" />
+    <ImageBackground
+      source={background}
+      style={styles.background}
+      imageStyle={styles.backgroundImage}
+      resizeMode="cover">
+      <View
+        pointerEvents="none"
+        style={[styles.shade, lightScene && styles.lightShade]}
+      />
+      <StatusBar
+        barStyle={lightScene ? 'dark-content' : 'light-content'}
+        backgroundColor="transparent"
+        translucent
+      />
 
-      <ImageBackground
-        source={background}
-        style={styles.background}
-        imageStyle={styles.backgroundImage}
-        resizeMode="cover">
-        <View style={[styles.shade, lightScene && styles.lightShade]} />
+      <SafeAreaView style={styles.safe}>
 
         {loading && !weather ? (
           <View style={styles.loading}>
@@ -863,13 +892,13 @@ export default function App() {
             <Text style={styles.mapCredit}>PLACE NAMES · OPENSTREETMAP</Text>
           </ScrollView>
         )}
-      </ImageBackground>
-    </SafeAreaView>
+      </SafeAreaView>
+    </ImageBackground>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: {flex: 1, backgroundColor: '#03070c'},
+  safe: {flex: 1, backgroundColor: 'transparent'},
   background: {flex: 1},
   backgroundImage: {
     ...StyleSheet.absoluteFillObject,
@@ -1164,8 +1193,8 @@ const styles = StyleSheet.create({
     position: 'absolute',
     color: '#ffffff',
     fontSize: 25,
-    width: 28,
-    height: 28,
+    width: 40,
+    height: 40,
     textAlign: 'center',
     textAlignVertical: 'center',
     includeFontPadding: false,
