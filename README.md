@@ -25,6 +25,18 @@ Start Metro in one terminal:
 ```powershell
 npm start
 ```
+<!-- gitskins:architecture -->
+### How [AceCast](https://github.com/abhishekbabu62/AceCast) works
+
+AceCast is a React Native weather app.
+
+<a href="https://github.com/abhishekbabu62/AceCast"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://www.gitskins.com/api/repo-diagram/image?owner=abhishekbabu62&amp;repo=AceCast&amp;theme=dark&amp;v=1798015090162">
+  <img alt="Architecture diagram of abhishekbabu62/AceCast" src="https://www.gitskins.com/api/repo-diagram/image?owner=abhishekbabu62&amp;repo=AceCast&amp;theme=light&amp;v=1798015090162">
+</picture></a>
+
+<sub>Drawn from the code by <a href="https://www.gitskins.com">GitSkins</a></sub>
+<!-- /gitskins:architecture -->
 
 In a second terminal, build and launch AceCast on your device:
 
