@@ -2,6 +2,14 @@
 
 AceCast is a JavaScript React Native app created with the React Native Community CLI.
 
+## Download AceCast for Android
+
+[![Download AceCast 1.0.0 for Android](https://img.shields.io/badge/Download-AceCast_1.0.0-20D5E8?style=for-the-badge&logo=android&logoColor=white)](https://github.com/abhishekbabu62/AceCast/releases/download/v1.0.0/AceCast-release.apk)
+
+[View release notes](https://github.com/abhishekbabu62/AceCast/releases/tag/v1.0.0)
+
+To install the release APK, uninstall any development build of AceCast first. The release APK uses a different signing key.
+
 ## Requirements
 
 - Node.js and npm
