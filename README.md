@@ -10,31 +10,24 @@ AceCast is an Android weather app with current conditions, forecasts, and weathe
 
 To install the release APK, uninstall any development build of AceCast first. The release APK uses a different signing key.
 
-## Requirements
+## Development
 
-- Node.js and npm
-- JDK 17
-- Android Studio with an Android SDK and an emulator or USB-connected Android device
+You’ll need Node.js, JDK 17, Android Studio with an Android SDK, and an emulator or USB-connected Android device.
 
-## Run on Android
+From the project folder in VS Code, install the dependencies:
 
-Open this folder in VS Code. Start the Metro bundler in one terminal:
+```powershell
+npm install
+```
+
+Start Metro in one terminal:
 
 ```powershell
 npm start
 ```
 
-In a second terminal, build and install the Android app:
+In a second terminal, build and launch AceCast on your device:
 
 ```powershell
 npm run android
 ```
-
-To build directly with Gradle, open the `android` folder in Android Studio or run:
-
-```powershell
-cd android
-.\gradlew.bat assembleDebug
-```
-
-The local Android SDK path is recorded in the ignored `android/local.properties` file. It is specific to this Windows machine and is not committed.
