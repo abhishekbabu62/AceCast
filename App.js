@@ -19,13 +19,18 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 import Geolocation from '@react-native-community/geolocation';
 
 const scenes = {
-  clear: require('./src/assets/images/weather-clear.jpg'),
-  cloudy: require('./src/assets/images/weather-cloudy.jpg'),
+  clear: require('./src/assets/images/weather-overcast.jpg'),
+  partlyCloudy: require('./src/assets/images/weather-cloudy.jpg'),
+  cloudy: require('./src/assets/images/weather-storm.jpg'),
   rain: require('./src/assets/images/weather-rain.jpg'),
+  drizzle: require('./src/assets/images/weather-rain.jpg'),
   storm: require('./src/assets/images/weather-storm.jpg'),
   fog: require('./src/assets/images/weather-fog.jpg'),
   snow: require('./src/assets/images/weather-snow.jpg'),
-  sunset: require('./src/assets/images/weather-sunset.jpg'),
+  snowForest: require('./src/assets/images/weather-winter-v2.jpg'),
+  fogForest: require('./src/assets/images/weather-fog-forest.jpg'),
+  night: require('./src/assets/images/weather-night.jpg'),
+  sunset: require('./src/assets/images/weather-sunset-v2.jpg'),
 };
 
 const initialPlace = {
@@ -35,14 +40,23 @@ const initialPlace = {
   longitude: 76.78,
 };
 
-function sceneFor(code, isDay) {
-  if (code === 0) return isDay ? 'clear' : 'sunset';
-  if ([1, 2, 3].includes(code)) return 'cloudy';
-  if ([45, 48].includes(code)) return 'fog';
-  if ([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82].includes(code)) {
-    return 'rain';
+function sceneFor(code, isDay, localMinutes) {
+  if (code === 0) {
+    if (!isDay) return 'night';
+    if (localMinutes !== null && (localMinutes < 420 || localMinutes > 1020)) {
+      return 'sunset';
+    }
+    return 'clear';
   }
-  if ([71, 73, 75, 77, 85, 86].includes(code)) return 'snow';
+  if (code === 1) return 'clear';
+  if (code === 2) return 'partlyCloudy';
+  if (code === 3) return 'cloudy';
+  if (code === 45) return 'fog';
+  if (code === 48) return 'fogForest';
+  if ([51, 53, 55, 56, 57].includes(code)) return 'drizzle';
+  if ([61, 63, 65, 66, 67, 80, 81, 82].includes(code)) return 'rain';
+  if ([71, 73, 75, 77].includes(code)) return 'snow';
+  if ([85, 86].includes(code)) return 'snowForest';
   if ([95, 96, 99].includes(code)) return 'storm';
   return 'cloudy';
 }
@@ -60,7 +74,7 @@ function describe(code) {
 }
 
 function iconFor(code) {
-  if (code === 0) return '☀';
+  if (code === 0) return '☼';
   if ([45, 48].includes(code)) return '≋';
   if ([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82].includes(code)) {
     return '☂';
@@ -220,6 +234,20 @@ function Metric({title, value, unit, art}) {
   );
 }
 
+function LocationIcon() {
+  return (
+    <View style={styles.locationIcon} accessibilityElementsHidden>
+      <View style={[styles.locationLine, styles.locationLineLeft]} />
+      <View style={[styles.locationLine, styles.locationLineRight]} />
+      <View style={[styles.locationLine, styles.locationLineTop]} />
+      <View style={[styles.locationLine, styles.locationLineBottom]} />
+      <View style={styles.locationRing}>
+        <View style={styles.locationCenter} />
+      </View>
+    </View>
+  );
+}
+
 function nameFromAddress(address = {}) {
   return {
     name:
@@ -248,6 +276,13 @@ function minutesFromTime(value) {
 function SunArc({progress, isDay}) {
   const motion = useRef(new Animated.Value(progress ?? 0.5)).current;
   const [width, setWidth] = useState(0);
+  const arcPoints = Array.from({length: 17}, (_, index) => {
+    const position = index / 16;
+    return {
+      position,
+      top: 75 - Math.sin(Math.PI * position) * 58,
+    };
+  });
 
   useEffect(() => {
     Animated.timing(motion, {
@@ -259,28 +294,27 @@ function SunArc({progress, isDay}) {
   }, [motion, progress]);
 
   const x = motion.interpolate({
-    inputRange: [0, 1],
-    outputRange: [4, Math.max(4, width - 28)],
+    inputRange: arcPoints.map(point => point.position),
+    outputRange: arcPoints.map(point => point.position * width - 14),
   });
 
   const y = motion.interpolate({
-    inputRange: [0, 0.5, 1],
-    outputRange: [64, 8, 64],
+    inputRange: arcPoints.map(point => point.position),
+    outputRange: arcPoints.map(point => point.top - 14),
   });
 
   return (
     <View
       style={styles.sunArc}
       onLayout={event => setWidth(event.nativeEvent.layout.width)}>
-      {Array.from({length: 17}, (_, index) => {
-        const point = index / 16;
-        const left = `${point * 100}%`;
-        const top = 64 - Math.sin(Math.PI * point) * 56;
-
+      {arcPoints.map((point, index) => {
         return (
           <View
             key={`arc-${index}`}
-            style={[styles.arcPoint, {left, top}]}
+            style={[
+              styles.arcPoint,
+              {left: `${point.position * 100}%`, top: point.top},
+            ]}
           />
         );
       })}
@@ -293,7 +327,7 @@ function SunArc({progress, isDay}) {
             top: y,
           },
         ]}>
-        {isDay ? '☀' : '☾'}
+        {isDay ? '☼' : '☾'}
       </Animated.Text>
     </View>
   );
@@ -309,6 +343,12 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [expanded, setExpanded] = useState(true);
+  const [minuteTick, setMinuteTick] = useState(Date.now());
+
+  useEffect(() => {
+    const timer = setInterval(() => setMinuteTick(Date.now()), 60000);
+    return () => clearInterval(timer);
+  }, []);
 
   async function refresh(target = place) {
     setLoading(true);
@@ -484,9 +524,23 @@ export default function App() {
   const hourly = weather?.hourly;
   const daily = weather?.daily;
   const code = current?.weather_code;
-  const sceneKey = sceneFor(code, current?.is_day === 1);
+  const locationClock = new Date(
+    minuteTick + (weather?.utc_offset_seconds ?? 0) * 1000,
+  );
+  const currentMinutes = weather
+    ? locationClock.getUTCHours() * 60 + locationClock.getUTCMinutes()
+    : minutesFromTime(current?.time);
+  const sceneKey = sceneFor(code, current?.is_day === 1, currentMinutes);
   const background = scenes[sceneKey];
-  const lightScene = ['cloudy', 'fog', 'snow'].includes(sceneKey);
+  const lightScene = [
+    'clear',
+    'partlyCloudy',
+    'fog',
+    'snow',
+    'snowForest',
+    'fogForest',
+    'sunset',
+  ].includes(sceneKey);
 
   const timeIndex = hourly?.time
     ? Math.max(0, hourly.time.findIndex(time => time >= current?.time))
@@ -526,7 +580,7 @@ export default function App() {
 
   const sunriseMinutes = minutesFromTime(daily?.sunrise?.[0]);
   const sunsetMinutes = minutesFromTime(daily?.sunset?.[0]);
-  const nowMinutes = minutesFromTime(current?.time);
+  const nowMinutes = currentMinutes;
   let arcProgress = 0.5;
 
   if (
@@ -558,6 +612,7 @@ export default function App() {
       <ImageBackground
         source={background}
         style={styles.background}
+        imageStyle={styles.backgroundImage}
         resizeMode="cover">
         <View style={[styles.shade, lightScene && styles.lightShade]} />
 
@@ -609,17 +664,7 @@ export default function App() {
                     styles.roundButton,
                     pressed && styles.buttonPressed,
                   ]}>
-                  <Text style={styles.buttonIcon}>⌖</Text>
-                </Pressable>
-
-                <Pressable
-                  accessibilityLabel="Refresh weather"
-                  onPress={() => refresh(place)}
-                  style={({pressed}) => [
-                    styles.roundButton,
-                    pressed && styles.buttonPressed,
-                  ]}>
-                  <Text style={styles.buttonIcon}>↻</Text>
+                  <LocationIcon />
                 </Pressable>
               </View>
             </View>
@@ -826,6 +871,10 @@ export default function App() {
 const styles = StyleSheet.create({
   safe: {flex: 1, backgroundColor: '#03070c'},
   background: {flex: 1},
+  backgroundImage: {
+    ...StyleSheet.absoluteFillObject,
+    resizeMode: 'cover',
+  },
   shade: {
     ...StyleSheet.absoluteFillObject,
     backgroundColor: 'rgba(0,5,12,.40)',
@@ -860,15 +909,36 @@ const styles = StyleSheet.create({
     marginLeft: 9,
   },
   buttonPressed: {backgroundColor: '#34414b', transform: [{scale: 0.96}]},
-  buttonIcon: {
-    width: 50,
-    height: 50,
-    lineHeight: 50,
-    textAlign: 'center',
-    textAlignVertical: 'center',
-    includeFontPadding: false,
-    color: '#20D5E8',
-    fontSize: 25,
+  locationIcon: {
+    width: 26,
+    height: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  locationLine: {
+    position: 'absolute',
+    backgroundColor: '#20D5E8',
+    borderRadius: 1,
+  },
+  locationLineLeft: {width: 6, height: 1.5, left: 0, top: 12.25},
+  locationLineRight: {width: 6, height: 1.5, right: 0, top: 12.25},
+  locationLineTop: {width: 1.5, height: 6, top: 0, left: 12.25},
+  locationLineBottom: {width: 1.5, height: 6, bottom: 0, left: 12.25},
+  locationRing: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    borderWidth: 1.5,
+    borderColor: '#20D5E8',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(32,42,51,.92)',
+  },
+  locationCenter: {
+    width: 4,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#20D5E8',
   },
 
   searchRow: {flexDirection: 'row', height: 54, marginBottom: 9},
@@ -933,7 +1003,7 @@ const styles = StyleSheet.create({
     minHeight: 126,
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
+    alignItems: 'flex-start',
   },
   temperature: {
     color: '#fff',
@@ -944,10 +1014,11 @@ const styles = StyleSheet.create({
   feels: {color: '#e5edf4', fontSize: 14},
   weatherArt: {
     color: '#fff',
-    fontSize: 78,
-    width: 104,
+    fontSize: 66,
+    width: 88,
     textAlign: 'center',
     includeFontPadding: false,
+    marginTop: 12,
     textShadowColor: '#20D5E8',
     textShadowRadius: 18,
   },
@@ -1049,15 +1120,24 @@ const styles = StyleSheet.create({
     marginBottom: 9,
     overflow: 'hidden',
   },
-  metricTitle: {color: '#eee', fontSize: 10, letterSpacing: 1},
   metricValue: {color: '#fff', fontSize: 22, marginTop: 12},
   metricUnit: {fontSize: 12, color: '#ddd'},
   metricArt: {
     position: 'absolute',
     right: 13,
-    bottom: -8,
+    top: 12,
     color: 'rgba(255,255,255,.72)',
-    fontSize: 52,
+    fontSize: 34,
+    lineHeight: 38,
+    textAlign: 'center',
+    width: 38,
+    height: 38,
+  },
+  metricTitle: {
+    color: '#eee',
+    fontSize: 10,
+    letterSpacing: 1,
+    paddingRight: 38,
   },
 
   sunTimeRow: {
@@ -1066,7 +1146,7 @@ const styles = StyleSheet.create({
   },
   sunTimes: {color: '#fff', fontSize: 13},
   sunArc: {
-    height: 82,
+    height: 96,
     marginTop: 14,
     position: 'relative',
     overflow: 'hidden',
@@ -1082,15 +1162,15 @@ const styles = StyleSheet.create({
   },
   sunMoon: {
     position: 'absolute',
-    color: '#ffd45c',
-    fontSize: 24,
+    color: '#ffffff',
+    fontSize: 25,
     width: 28,
-    height: 30,
+    height: 28,
     textAlign: 'center',
     textAlignVertical: 'center',
     includeFontPadding: false,
-    textShadowColor: 'rgba(255,208,73,.7)',
-    textShadowRadius: 8,
+    textShadowColor: 'rgba(5,12,20,.55)',
+    textShadowRadius: 5,
   },
 
   credit: {
