@@ -285,9 +285,12 @@ function minutesFromTime(value) {
 }
 
 function SunArc({progress, isDay}) {
-  const motion = useRef(new Animated.Value(progress ?? 0.5)).current;
   const [width, setWidth] = useState(0);
-  const selectedDot = Math.round(Math.max(0, Math.min(1, progress ?? 0.5)) * 16);
+  const selectedDot = Math.round(
+    Math.max(0, Math.min(1, progress ?? 0.5)) * 16,
+  );
+  const targetProgress = selectedDot / 16;
+  const motion = useRef(new Animated.Value(targetProgress)).current;
   const arcPoints = Array.from({length: 17}, (_, index) => {
     const position = index / 16;
     return {
@@ -298,12 +301,12 @@ function SunArc({progress, isDay}) {
 
   useEffect(() => {
     Animated.timing(motion, {
-      toValue: progress ?? 0.5,
+      toValue: targetProgress,
       duration: 900,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: false,
     }).start();
-  }, [motion, progress]);
+  }, [motion, targetProgress]);
 
   const x = motion.interpolate({
     inputRange: arcPoints.map(point => point.position),
@@ -1182,12 +1185,12 @@ const styles = StyleSheet.create({
   },
   arcPoint: {
     position: 'absolute',
-    width: 3,
-    height: 3,
+    width: 4,
+    height: 4,
     borderRadius: 2,
     backgroundColor: 'rgba(255,255,255,.68)',
-    marginLeft: -1,
-    marginTop: -1,
+    marginLeft: -2,
+    marginTop: -2,
   },
   sunMoon: {
     position: 'absolute',
@@ -1195,6 +1198,7 @@ const styles = StyleSheet.create({
     fontSize: 38,
     width: 48,
     height: 48,
+    lineHeight: 48,
     textAlign: 'center',
     textAlignVertical: 'center',
     includeFontPadding: false,
