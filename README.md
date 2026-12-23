@@ -1,6 +1,6 @@
 # AceCast
 
-AceCast is a JavaScript React Native app created with the React Native Community CLI.
+AceCast is an Android weather app with current conditions, forecasts, and weather-aware scenes.
 
 ## Download AceCast for Android
 
