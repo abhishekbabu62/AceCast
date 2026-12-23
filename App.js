@@ -317,7 +317,8 @@ function SunArc({progress, isDay}) {
 
   const y = motion.interpolate({
     inputRange: arcPoints.map(point => point.position),
-    outputRange: arcPoints.map(point => point.top - 24),
+    // Raise the glyph to compensate for the symbol's lower visual baseline.
+    outputRange: arcPoints.map(point => point.top - 40),
   });
 
   return (
