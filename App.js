@@ -308,13 +308,13 @@ function SunArc({progress, isDay}) {
   const x = motion.interpolate({
     inputRange: arcPoints.map(point => point.position),
     outputRange: arcPoints.map(
-      point => point.position * Math.max(0, width - 40),
+      point => point.position * Math.max(0, width - 48),
     ),
   });
 
   const y = motion.interpolate({
     inputRange: arcPoints.map(point => point.position),
-    outputRange: arcPoints.map(point => point.top - 20),
+    outputRange: arcPoints.map(point => point.top - 24),
   });
 
   return (
@@ -331,7 +331,7 @@ function SunArc({progress, isDay}) {
               {
                 left: `${
                   width > 0
-                    ? (20 + point.position * Math.max(0, width - 40)) / width * 100
+                    ? (24 + point.position * Math.max(0, width - 48)) / width * 100
                     : 50
                 }%`,
                 top: point.top,
@@ -1192,9 +1192,9 @@ const styles = StyleSheet.create({
   sunMoon: {
     position: 'absolute',
     color: '#ffffff',
-    fontSize: 25,
-    width: 40,
-    height: 40,
+    fontSize: 38,
+    width: 48,
+    height: 48,
     textAlign: 'center',
     textAlignVertical: 'center',
     includeFontPadding: false,
